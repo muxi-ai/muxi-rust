@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "muxi-rust"
-version = "0.20260324.0"
+version = "1.0.0"
 dependencies = [
  "async-stream",
  "base64 0.21.7",

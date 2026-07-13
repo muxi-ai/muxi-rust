@@ -9,7 +9,7 @@ pub(crate) mod version_check;
 pub use auth::Auth;
 pub use errors::*;
 pub use server_client::{ServerClient, ServerConfig};
-pub use formation_client::{FormationClient, FormationConfig};
+pub use formation_client::{FormationClient, FormationConfig, parse_ui_widgets};
 pub use webhook::Webhook;
 pub use version::VERSION;
 

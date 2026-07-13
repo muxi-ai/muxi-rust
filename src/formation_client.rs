@@ -406,22 +406,38 @@ impl FormationClient {
             return Err(MuxiError::from_response(status, code, message, retry_after));
         }
         
-        if body.is_empty() { Ok(json!({})) } else { Ok(self.unwrap_envelope(serde_json::from_str(&body)?)) }
+        if body.is_empty() { Ok(json!({})) } else { Ok(unwrap_envelope(serde_json::from_str(&body)?)) }
     }
-    
-    fn unwrap_envelope(&self, value: Value) -> Value {
-        if let Some(obj) = value.as_object() {
-            if let Some(data) = obj.get("data") {
-                if let Some(mut result) = data.as_object().cloned() {
-                    if let Some(req) = obj.get("request").and_then(|r| r.as_object()) {
-                        if let Some(id) = req.get("id") { if !result.contains_key("request_id") { result.insert("request_id".to_string(), id.clone()); } }
-                    }
-                    return Value::Object(result);
+}
+
+fn unwrap_envelope(value: Value) -> Value {
+    if let Some(obj) = value.as_object() {
+        if let Some(data) = obj.get("data") {
+            if let Some(mut result) = data.as_object().cloned() {
+                if let Some(req) = obj.get("request").and_then(|r| r.as_object()) {
+                    if let Some(id) = req.get("id") { if !result.contains_key("request_id") { result.insert("request_id".to_string(), id.clone()); } }
+                    if let Some(key) = req.get("idempotency_key") { if !result.contains_key("idempotency_key") { result.insert("idempotency_key".to_string(), key.clone()); } }
                 }
-                return data.clone();
+                return Value::Object(result);
             }
+            return data.clone();
         }
-        value
+    }
+    value
+}
+
+/// Widgets from an `event: ui` stream frame; an empty vec for other frames.
+///
+/// The runtime delivers the response envelope's optional `ui` array (options,
+/// action_link, mcp_resource widgets) as a single `event: ui` SSE frame before
+/// `event: done`. Unknown widget types should be ignored (progressive
+/// enhancement).
+pub fn parse_ui_widgets(event: &SseEvent) -> Vec<Value> {
+    if event.event != "ui" { return Vec::new(); }
+    let Ok(parsed) = serde_json::from_str::<Value>(&event.data) else { return Vec::new(); };
+    match parsed.get("ui").and_then(|ui| ui.as_array()) {
+        Some(widgets) => widgets.clone(),
+        None => Vec::new(),
     }
 }
 
@@ -557,6 +573,56 @@ mod tests {
         let event = parser.process_line("").unwrap().unwrap();
         assert_eq!(event.event, "planning");
         assert_eq!(event.data, "one\ntwo");
+    }
+
+    #[test]
+    fn parses_widgets_from_ui_frame() {
+        let event = SseEvent {
+            event: "ui".to_string(),
+            data: r#"{"ui":[{"type":"options","id":"w1","prompt":"Which?","options":[{"value":"us","label":"United States"}]},{"type":"action_link","id":"w2","label":"Dash","url":"https://x.io"}]}"#.to_string(),
+        };
+
+        let widgets = parse_ui_widgets(&event);
+
+        assert_eq!(widgets.len(), 2);
+        assert_eq!(widgets[0]["type"], "options");
+        assert_eq!(widgets[0]["options"][0]["label"], "United States");
+        assert_eq!(widgets[1]["url"], "https://x.io");
+    }
+
+    #[test]
+    fn parse_ui_widgets_ignores_other_frames() {
+        let message = SseEvent { event: "message".to_string(), data: "hi".to_string() };
+        let bad_json = SseEvent { event: "ui".to_string(), data: "not json".to_string() };
+        let not_array = SseEvent { event: "ui".to_string(), data: r#"{"ui":{}}"#.to_string() };
+
+        assert!(parse_ui_widgets(&message).is_empty());
+        assert!(parse_ui_widgets(&bad_json).is_empty());
+        assert!(parse_ui_widgets(&not_array).is_empty());
+    }
+
+    #[test]
+    fn unwrap_envelope_surfaces_idempotency_key() {
+        let env: Value = serde_json::from_str(
+            r#"{"object":"api_response","timestamp":123,"request":{"id":"req-1","idempotency_key":"idem-42"},"data":{"foo":"bar"},"success":true}"#,
+        ).unwrap();
+
+        let out = unwrap_envelope(env);
+
+        assert_eq!(out["foo"], "bar");
+        assert_eq!(out["request_id"], "req-1");
+        assert_eq!(out["idempotency_key"], "idem-42");
+    }
+
+    #[test]
+    fn unwrap_envelope_omits_idempotency_key_when_absent() {
+        let env: Value = serde_json::from_str(
+            r#"{"object":"api_response","request":{"id":"req-1"},"data":{"foo":"bar"},"success":true}"#,
+        ).unwrap();
+
+        let out = unwrap_envelope(env);
+
+        assert!(out.get("idempotency_key").is_none());
     }
 
     #[test]

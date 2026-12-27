@@ -1,10 +1,10 @@
 [package]
 name = "muxi-rust"
-version = "1.20260713.0"
+version = "1.20260804.0"
 edition = "2021"
 authors = ["MUXI AI <support@muxi.ai>"]
 description = "Rust SDK for MUXI AI platform"
-license = "MIT"
+license = "Apache-2.0"
 repository = "https://github.com/muxi-ai/muxi-rust"
 documentation = "https://docs.rs/muxi-rust"
 readme = "README.md"
@@ -12,7 +12,7 @@ keywords = ["muxi", "ai", "sdk", "agents"]
 categories = ["api-bindings", "asynchronous"]
 
 [dependencies]
-reqwest = { version = "0.11", features = ["json", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls-native-roots", "rustls-tls-webpki-roots"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.0", features = ["full"] }
@@ -27,4 +27,4 @@ dirs = "5.0"
 
 [dev-dependencies]
 tokio-test = "0.4"
-wiremock = "0.5"
+wiremock = "0.6"
